@@ -479,7 +479,9 @@ public class GroupUseCase {
     @Transactional
     public void delete(UUID groupId, UUID adminUserId) {
         requireAdmin(groupId, adminUserId);
-        GroupJpaEntity group = groups.findById(groupId)
+        // Travando: evento/despesa sendo criados agora terminam antes; quem
+        // chegar depois ve o grupo excluido e e recusado.
+        GroupJpaEntity group = groups.findByIdForUpdate(groupId)
                 .orElseThrow(() -> new DomainException("Grupo não encontrado."));
         group.setActive(false);
         group.setUpdatedAt(LocalDateTime.now());

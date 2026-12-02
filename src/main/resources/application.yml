@@ -34,6 +34,11 @@ split-bill:
     # caminho do arquivo (local). Vazio = push desligado.
     firebase-credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
     firebase-credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
+  email:
+    # "Esqueci a senha" (Resend). Vazio = envio desligado.
+    resend-api-key: ${RESEND_API_KEY:}
+    resend-url: ${RESEND_URL:https://api.resend.com}
+    from: ${EMAIL_FROM:DividiAí <nao-responda@dividiai.com>}
   keep-alive:
     enabled: ${KEEP_ALIVE_ENABLED:false}
     url: ${RENDER_EXTERNAL_URL:http://localhost:8080}

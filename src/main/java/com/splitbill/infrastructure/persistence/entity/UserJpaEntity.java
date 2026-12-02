@@ -56,6 +56,10 @@ public class UserJpaEntity {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    // Sessao emitida antes disto (epoch em segundos) nao vale mais.
+    @Column(name = "sessions_valid_from", nullable = false)
+    private long sessionsValidFrom;
+
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
@@ -161,6 +165,14 @@ public class UserJpaEntity {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public long getSessionsValidFrom() {
+        return sessionsValidFrom;
+    }
+
+    public void setSessionsValidFrom(long sessionsValidFrom) {
+        this.sessionsValidFrom = sessionsValidFrom;
     }
 
     public LocalDateTime getDeletedAt() {

@@ -60,6 +60,8 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
         String path = request.getServletPath();
         return HttpMethod.OPTIONS.matches(method)
                 || isPost(method, path, "/auth/login")
+                || isPost(method, path, "/auth/forgot-password")
+                || isPost(method, path, "/auth/reset-password")
                 || isPost(method, path, "/users")
                 || path.equals("/health")
                 || path.equals("/swagger-ui.html")

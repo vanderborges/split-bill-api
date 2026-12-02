@@ -4,6 +4,7 @@ import com.splitbill.application.dto.CreateEventRequest;
 import com.splitbill.application.dto.EventResponse;
 import com.splitbill.infrastructure.persistence.entity.GroupMemberJpaEntity;
 import com.splitbill.application.dto.PendingInstallmentResponse;
+import com.splitbill.domain.exception.DomainException;
 import com.splitbill.domain.valueobject.EventStatus;
 import com.splitbill.domain.valueobject.EventType;
 import com.splitbill.infrastructure.persistence.entity.EventJpaEntity;
@@ -28,6 +29,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -75,7 +77,8 @@ class EventUseCaseTest {
         month.setMonth(12);
         month.setYear(2026);
 
-        when(groups.findById(group.getId())).thenReturn(Optional.of(group));
+        group.setActive(true);
+        when(groups.findByIdForUpdate(group.getId())).thenReturn(Optional.of(group));
         when(months.findByMonthAndYear(12, 2026)).thenReturn(Optional.of(month));
         when(rollover.previousMonthlyEvent(group.getId(), DECEMBER)).thenReturn(Optional.of(november));
         when(expenses.findByEventIdAndDeletedAtIsNull(november.getId())).thenReturn(List.of(course, streaming));
@@ -130,6 +133,43 @@ class EventUseCaseTest {
 
         verify(events).save(any());
         verify(rollover, never()).createNext(any(), any(), any(Integer.class));
+    }
+
+    @Test
+    void eventIsNotCreatedInDeletedGroup() {
+        group.setActive(false);
+
+        assertThatThrownBy(() -> useCase.create(request(List.of()), UUID.randomUUID()))
+                .isInstanceOf(DomainException.class)
+                .hasMessage("Este grupo foi excluído. O evento não foi criado.");
+        verify(events, never()).save(any());
+    }
+
+    @Test
+    void deletingTakesTheExpensesAfterLockingTheEvent() {
+        november.setGroup(group);
+        when(events.findByIdForUpdate(november.getId())).thenReturn(Optional.of(november));
+
+        useCase.delete(november.getId(), UUID.randomUUID());
+
+        assertThat(november.getDeletedAt()).isNotNull();
+        assertThat(course.getDeletedAt()).isEqualTo(november.getDeletedAt());
+        assertThat(streaming.getDeletedAt()).isEqualTo(november.getDeletedAt());
+    }
+
+    @Test
+    void alreadyDeletedEventCannotBeDeletedOrClosedAgain() {
+        november.setGroup(group);
+        november.setDeletedAt(java.time.LocalDateTime.now());
+        when(events.findByIdForUpdate(november.getId())).thenReturn(Optional.of(november));
+        when(events.findById(november.getId())).thenReturn(Optional.of(november));
+
+        assertThatThrownBy(() -> useCase.delete(november.getId(), UUID.randomUUID()))
+                .hasMessage("Evento não encontrado.");
+        assertThatThrownBy(() -> useCase.startSettlement(november.getId(), null, UUID.randomUUID()))
+                .hasMessage("Evento não encontrado.");
+        assertThatThrownBy(() -> useCase.reopen(november.getId(), UUID.randomUUID()))
+                .hasMessage("Evento não encontrado.");
     }
 
     @Test

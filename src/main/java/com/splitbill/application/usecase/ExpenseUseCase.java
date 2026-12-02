@@ -450,8 +450,12 @@ public class ExpenseUseCase {
 
     private EventJpaEntity resolveEvent(CreateExpenseRequest request) {
         if (request.eventId() != null) {
-            return events.findById(request.eventId())
+            // Travando o evento (e o grupo): se alguem estiver excluindo, um
+            // espera o outro e a despesa nunca fica num evento apagado.
+            EventJpaEntity event = events.findByIdForUpdate(request.eventId())
                     .orElseThrow(() -> new DomainException("Evento não encontrado."));
+            requireActive(event);
+            return event;
         }
         if (request.monthId() == null) {
             throw new DomainException("A despesa precisa estar em um evento.");
@@ -467,6 +471,21 @@ public class ExpenseUseCase {
                     .orElseThrow(() -> new DomainException("Mês não encontrado."));
         }
         return event.getMonth();
+    }
+
+    /**
+     * Despesa so em evento vivo de grupo vivo. Evento excluido continua com o
+     * status de antes (ex.: OPEN), por isso nao basta olhar o status.
+     */
+    private void requireActive(EventJpaEntity event) {
+        if (event.getDeletedAt() != null) {
+            throw new DomainException("Este evento foi excluído. A despesa não foi salva.");
+        }
+        GroupJpaEntity group = groups.findByIdForUpdate(event.getGroup().getId())
+                .orElseThrow(() -> new DomainException("Grupo não encontrado."));
+        if (!group.isActive()) {
+            throw new DomainException("Este grupo foi excluído. A despesa não foi salva.");
+        }
     }
 
     private void validateOpen(EventJpaEntity event) {

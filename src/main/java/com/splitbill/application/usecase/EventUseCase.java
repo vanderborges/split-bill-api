@@ -143,8 +143,13 @@ public class EventUseCase {
     @Transactional
     public EventResponse create(CreateEventRequest request, UUID requesterId) {
         groupRules.requireAdmin(request.groupId(), requesterId);
-        GroupJpaEntity group = groups.findById(request.groupId())
+        // Travando o grupo: excluir o grupo ao mesmo tempo espera (ou e
+        // esperado) e evento nunca nasce num grupo excluido.
+        GroupJpaEntity group = groups.findByIdForUpdate(request.groupId())
                 .orElseThrow(() -> new DomainException("Grupo não encontrado."));
+        if (!group.isActive()) {
+            throw new DomainException("Este grupo foi excluído. O evento não foi criado.");
+        }
         if (request.type() != EventType.MONTHLY && (request.name() == null || request.name().isBlank())) {
             throw new DomainException("Informe o nome do evento.");
         }
@@ -314,6 +319,7 @@ public class EventUseCase {
     @Transactional
     public EventResponse startSettlement(UUID id, StartSettlementRequest request, UUID requesterId) {
         EventJpaEntity event = events.findById(id)
+                .filter(found -> found.getDeletedAt() == null)
                 .orElseThrow(() -> new DomainException("Evento não encontrado."));
         groupRules.requireAdmin(event.getGroup().getId(), requesterId);
         startSettlementCore(event, request);
@@ -425,6 +431,7 @@ public class EventUseCase {
     @Transactional
     public EventResponse close(UUID id, UUID requesterId, boolean markAllPaid) {
         EventJpaEntity event = events.findById(id)
+                .filter(found -> found.getDeletedAt() == null)
                 .orElseThrow(() -> new DomainException("Evento não encontrado."));
         groupRules.requireAdmin(event.getGroup().getId(), requesterId);
         if (event.getStatus() == EventStatus.CLOSED) {
@@ -531,6 +538,7 @@ public class EventUseCase {
     @Transactional
     public EventResponse reopen(UUID id, UUID requesterId) {
         EventJpaEntity event = events.findById(id)
+                .filter(found -> found.getDeletedAt() == null)
                 .orElseThrow(() -> new DomainException("Evento não encontrado."));
         groupRules.requireAdmin(event.getGroup().getId(), requesterId);
         event.setStatus(EventStatus.OPEN);
@@ -544,7 +552,10 @@ public class EventUseCase {
 
     @Transactional
     public void delete(UUID id, UUID adminUserId) {
-        EventJpaEntity event = events.findById(id)
+        // Trava o evento ANTES de buscar as despesas: uma despesa sendo lancada
+        // agora termina primeiro e sai junto; quem lancar depois e recusado.
+        EventJpaEntity event = events.findByIdForUpdate(id)
+                .filter(found -> found.getDeletedAt() == null)
                 .orElseThrow(() -> new DomainException("Evento não encontrado."));
         groupRules.requireAdmin(event.getGroup().getId(), adminUserId);
         LocalDateTime now = LocalDateTime.now();

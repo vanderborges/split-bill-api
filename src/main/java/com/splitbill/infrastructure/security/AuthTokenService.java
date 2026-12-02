@@ -57,6 +57,10 @@ public class AuthTokenService {
         if (user.getDeletedAt() != null || !user.isActive()) {
             throw new DomainException("Sessão inválida. Entre novamente.");
         }
+        if (expiresAt - TOKEN_TTL_SECONDS < user.getSessionsValidFrom()) {
+            // Senha recuperada depois de esta sessao ter sido aberta.
+            throw new DomainException("Sessão expirada. Entre novamente.");
+        }
         return user;
     }
 
